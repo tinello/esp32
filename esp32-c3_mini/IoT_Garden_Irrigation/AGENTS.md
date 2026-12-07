@@ -12,7 +12,13 @@ sincronizada por SNTP, y expone el estado por HTTP (JSON, solo lectura).
   compila solo, sin registrarlo.
 - Las credenciales Wi-Fi entran **por variables de entorno al compilar** y se inyectan como
   macros (`-D WIFI_SSID`, `-D WIFI_PASSWORD`, ver `build_flags`). Exportarlas antes de
-  compilar. `main.c` define el fallback `UNKNOWN_SSID` / `UNKNOWN_PASSWORD` si la macro falta.
+  compilar. Si la variable no esta, PlatformIO expande `${sysenv.X}` a vacio y las macros
+  quedan como `""` (el fallback `UNKNOWN_SSID` de `main.c` solo aplica si la macro no existe,
+  cosa que con este `platformio.ini` no pasa).
+- Compilacion condicional: se usa el preprocesador de C (`#ifdef` / `#if`) con macros de
+  `build_flags`. Para activar un bloque segun una variable de entorno, usar un script
+  `extra_scripts = pre:...py` que haga `env.Append(BUILD_FLAGS=["-DFEATURE_X"])` si la variable
+  vale lo esperado (probado con `pio run`).
   - `export WIFI_SSID=mi-ssid WIFI_PASSWORD=mi-clave`
 - Comandos (CLI de PlatformIO):
   - `pio run` compila

@@ -38,7 +38,8 @@ sincronizada por SNTP, y expone el estado por HTTP (JSON, solo lectura).
 
 ## Hardware (GPIO, `src/main.c`)
 
-- GPIO8: LED de estado integrado, **activo en bajo** (0 enciende, 1 apaga).
+- GPIO8: LED de estado integrado, **activo en bajo** (0 enciende, 1 apaga). Comparte pin con
+  SDA (I2C) y es pin de strapping: no conectar un dispositivo I2C ahi.
 - GPIO0: solenoide (1 = abierto).
 - GPIO1: bomba (1 = encendida).
 - Los tres arrancan en nivel de reposo (LED apagado, solenoide y bomba en 0).

@@ -30,18 +30,21 @@
 
 
 ```
-                        [ USB-C ]
-                     +-------------+
-                5V --| 5V        5 |-- GPIO5  -- A5 (MISO)
-               GND --| G         6 |-- GPIO6  -- MOSI
-               3V3 --| 3.3       7 |-- GPIO7  -- SS
-SCK -- A4 -- GPIO4 --| 4         8 |-- GPIO8  -- SDA
-       A3 -- GPIO3 --| 3         9 |-- GPIO9  -- SCL
-       A2 -- GPIO2 --| 2        10 |-- GPIO10
-       A1 -- GPIO1 --| 1        20 |-- GPIO20 -- RX
-       A0 -- GPIO0 --| 0        21 |-- GPIO21 -- TX
-                     +-------------+
+                                      [ USB-C ]
+                                   +-------------+
+                              5V --| 5V        5 |-- GPIO5  -- A5 (MISO)
+                             GND --| G         6 |-- GPIO6  -- MOSI
+                             3V3 --| 3.3       7 |-- GPIO7  -- SS
+              SCK -- A4 -- GPIO4 --| 4         8 |-- GPIO8  -- SDA   <== LED integrado (comparte pin con SDA)
+                     A3 -- GPIO3 --| 3         9 |-- GPIO9  -- SCL
+                     A2 -- GPIO2 --| 2        10 |-- GPIO10
+           BOMBA ==> A1 -- GPIO1 --| 1        20 |-- GPIO20 -- RX
+       SOLENOIDE ==> A0 -- GPIO0 --| 0        21 |-- GPIO21 -- TX
+                                   +-------------+
 ```
+
+Pines usados por el proyecto: GPIO0 = solenoide, GPIO1 = bomba, GPIO8 = LED integrado
+(activo en bajo; comparte pin con SDA del bus I2C).
 
 
 ---
@@ -104,6 +107,81 @@ Precauciones:
 - Poner una resistencia pull-down de ~10 kohm en la entrada del MOSFET o relé de GPIO0
   (solenoide) y GPIO1 (bomba), para que no se activen durante el arranque o el reset (los pines
   flotan). GPIO0 y GPIO1 no son pines de strapping; GPIO2, GPIO8 y GPIO9 sí.
+
+
+## Excitar cargas con GPIO0 y GPIO1
+
+El firmware usa lógica activa en alto: GPIO en 1 = solenoide o bomba encendidos. Un GPIO no puede
+manejar la carga directamente (entrega pocos mA a 3,3 V), así que se excita un transistor o un
+relé. Siempre con fuente propia para la carga y GND común con la placa (`G`).
+
+### Opción 1: MOSFET para cargas de continua (solenoide o bomba de 5 a 24 V)
+
+Usar un MOSFET N de **nivel lógico** (se satura con 3,3 V en el gate), por ejemplo IRLZ44N o
+IRLB8721. No sirven los IRF540 / IRFZ44N comunes.
+
+```
+                 +12 V (fuente propia de la carga)
+                    |
+          +---------+---------+
+          |                   |
+  [ SOLENOIDE / BOMBA ]       ^   D1 1N4007 (la flecha apunta a +12 V)
+          |                   |
+          +---------+---------+
+                    |
+                    | Drain
+                 +--+
+ GPIO0/1 -[220]--+ Gate    N-MOSFET de nivel logico (IRLZ44N)
+             |   +--+
+           [10k]    | Source
+             |      |
+ G (placa) --+------+----- GND comun (placa y fuente de la carga)
+```
+
+- `220` y `10k` son ohm: resistencia en serie en el gate y pull-down de gate a GND.
+- D1 (diodo de rueda libre) va en paralelo con la carga, con la franja (cátodo) hacia +12 V.
+
+### Opción 2: transistor NPN + relé (cargas de continua o de alterna)
+
+Transistor NPN (2N2222 o BC337) que excita la bobina de un relé de 5 V (~70 a 100 mA).
+La bobina se alimenta de la fuente de 5 V (no del pin `3.3`).
+
+```
+                          +5 V (fuente)
+                             |
+                   +---------+---------+
+                   |                   |
+             [ BOBINA RELE ]           ^   D1 1N4007 (la flecha apunta a +5 V)
+                   |                   |
+                   +---------+---------+
+                             |
+                             | Colector
+                          +--+
+GPIO0/1 -[1k]---+---------+ Base     NPN (2N2222 / BC337)
+                |         +--+
+              [10k]          | Emisor
+                |            |
+G (placa) ------+------------+----- GND comun
+```
+
+Contactos del relé (están aislados de la bobina y de la placa):
+
+```
+  fuente de la carga (+) ---- COM
+                               NO ---- [ SOLENOIDE / BOMBA ] ---- fuente de la carga (-)
+```
+
+- `1k` y `10k` son ohm: resistencia de base y pull-down de base a GND.
+- **BC547:** aguanta 100 mA continuos, así que solo sirve con relés de bobina chica (hasta
+  ~50 a 60 mA); en ese caso bajar la resistencia de base a 470 a 680 ohm. Para relés comunes de
+  70 a 100 mA (tipo SRD-05VDC) usar BC337 o 2N2222. El orden de las patas del BC547 varía según
+  el fabricante: verificar en el datasheet antes de soldar.
+- Usar `NO` (normalmente abierto): con el relé sin energizar, la carga queda apagada.
+- Si se compra un **módulo de relé** (VCC a 5 V, GND a `G`, IN a GPIO0/1), ya trae transistor y
+  diodo. Verificar que sea **activo en alto**: muchos son activo en bajo (IN en 0 enciende) y
+  quedarían encendidos en reposo con este firmware.
+- Si la carga es de red (220 V), usar un relé o módulo certificado para esa tensión, caja
+  cerrada y fusible. No manipular el circuito con la red conectada.
 
 
 

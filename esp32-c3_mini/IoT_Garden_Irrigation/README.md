@@ -108,6 +108,65 @@ Precauciones:
   (solenoide) y GPIO1 (bomba), para que no se activen durante el arranque o el reset (los pines
   flotan). GPIO0 y GPIO1 no son pines de strapping; GPIO2, GPIO8 y GPIO9 sí.
 
+### Diagrama de la fuente de alimentación
+
+Transformador, puente de diodos, filtros y regulador de 5 V.
+
+#### Etapa 1: entrada de 220 V, transformador y rectificación
+
+```
+ L o--[ F1 ]--+---------+---------+          +------------------+
+              |         |         +----------| 220 V      9 V AC|----o AC1
+            [RV1]     [ CX ]                 |  T1 (10 VA)      |
+              |         |         +----------| aislado          |----o AC2
+ N o----------+---------+---------+          +------------------+
+
+
+            AC1 o----[ ~       + ]----o +VDC  (~11 a 13 V sin regular)
+                     [  BR1      ]
+            AC2 o----[ ~       - ]----o GND
+```
+
+#### Etapa 2: filtrado y regulación a 5 V
+
+```
+                                    D2 1N4007
+                                +------|<------+
+                                |              |
+ +VDC o--+-------+-------+------+--[ 7805 ]----+--[ FB1 ]--+-------+----o 5V
+         |       |       |      |  IN     OUT  |           |       |
+         |     [ C1 ]  [ C2 ] [ C3 ]  GND    [ C4 ]      [ C5 ]  [ C6 ]
+         |       |       |      |      |       |           |       |
+ GND o-----------+-------+------+------+-------+-----------+-------+----o G
+```
+
+#### Componentes
+
+- `F1`: fusible lento de 160 mA. `RV1`: varistor para 275 V AC (14D431K). `CX`: 100 nF clase X2
+  (film de polipropileno, para 275 V AC; no usar cerámico ni electrolítico).
+- `T1`: transformador 220 V a 9 V AC, de 10 VA. Alimenta la placa (picos de ~350 mA) y las dos
+  bobinas de los relés (~240 mA): unos 600 mA en el peor caso.
+- `BR1`: puente de diodos de 4 A o más (KBU4J).
+- Electrolíticos (con polaridad, la franja es el negativo): `C1` 4700 uF / 35 V y `C5`
+  1000 uF / 16 V.
+- Cerámicos (sin polaridad, X7R de 50 V): `C2` 100 nF; `C3` 330 nF y `C4` 100 nF, pegados al
+  7805; `C6` 100 nF, junto a la placa.
+- `7805`: LM7805 en TO-220 **con disipador** (disipa de 2 a 4 W).
+- `D2`: protege el regulador de la descarga de `C5` al apagar.
+- `FB1`: perla de ferrita o inductor de 10 uH (1 A o más).
+
+#### Notas
+
+- La bomba y el solenoide son de alterna y no se alimentan de esta fuente: se conmutan con
+  los contactos del relé (Opción 2; la bomba, a través de un contactor) y **no llevan diodo en
+  paralelo**.
+- Para que el 7805 caliente menos, se puede reemplazar por un módulo step-down (LM2596)
+  ajustado a 5,0 V con multímetro antes de conectar la placa.
+- Alejar los cables de la bomba de la placa.
+- La etapa de 220 V puede causar electrocución o incendio: caja cerrada y aislada (con tierra
+  si es metálica), y que la arme o revise un electricista. Alternativa más segura: una fuente
+  comercial certificada en lugar de la etapa 1.
+
 
 ## Excitar cargas con GPIO0 y GPIO1
 
@@ -143,7 +202,7 @@ IRLB8721. No sirven los IRF540 / IRFZ44N comunes.
 
 ### Opción 2: transistor NPN + relé (cargas de continua o de alterna)
 
-Transistor NPN (2N2222 o BC337) que excita la bobina de un relé de 5 V (~70 a 100 mA).
+Transistor NPN (2N2222 o BC337) que excita la bobina de un relé de 5 V (~120 mA).
 La bobina se alimenta de la fuente de 5 V (no del pin `3.3`).
 
 ```
@@ -157,7 +216,7 @@ La bobina se alimenta de la fuente de 5 V (no del pin `3.3`).
                              |
                              | Colector
                           +--+
-GPIO0/1 -[1k]---+---------+ Base     NPN (2N2222 / BC337)
+GPIO0/1 -[560]--+---------+ Base     NPN (2N2222 / BC337)
                 |         +--+
               [10k]          | Emisor
                 |            |
@@ -171,11 +230,12 @@ Contactos del relé (están aislados de la bobina y de la placa):
                                NO ---- [ SOLENOIDE / BOMBA ] ---- fuente de la carga (-)
 ```
 
-- `1k` y `10k` son ohm: resistencia de base y pull-down de base a GND.
-- **BC547:** aguanta 100 mA continuos, así que solo sirve con relés de bobina chica (hasta
-  ~50 a 60 mA); en ese caso bajar la resistencia de base a 470 a 680 ohm. Para relés comunes de
-  70 a 100 mA (tipo SRD-05VDC) usar BC337 o 2N2222. El orden de las patas del BC547 varía según
-  el fabricante: verificar en el datasheet antes de soldar.
+- `560` y `10k` son ohm: resistencia de base y pull-down de base a GND.
+- **Relé usado: SRA-05VDC-CL (5 pines):** bobina de 5 V, 42 ohm, ~120 mA (0,6 W). Contactos
+  `COM`, `NO` y `NC`; 10 A, hasta 125 V AC según los distribuidores. Verificar en el datasheet.
+- **No conectar 220 V a sus contactos.** Solo conmuta 24 V AC: el solenoide (GPIO0) y la bobina
+  de 24 V AC del contactor de la bomba (GPIO1). El contactor conmuta los 220 V.
+- Transistor: BC337 o 2N2222. El BC547 (100 mA máx.) **no sirve** para este relé.
 - Usar `NO` (normalmente abierto): con el relé sin energizar, la carga queda apagada.
 - Si se compra un **módulo de relé** (VCC a 5 V, GND a `G`, IN a GPIO0/1), ya trae transistor y
   diodo. Verificar que sea **activo en alto**: muchos son activo en bajo (IN en 0 enciende) y
